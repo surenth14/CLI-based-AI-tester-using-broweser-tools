@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - AI Web Testing Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/styles.css">
+    <style>
+        .cursor-move {
+            transition: transform 0.2s ease-out;
+        }
+        .action-success {
+            border-left: 4px solid #10B981;
+        }
+        .action-failed {
+            border-left: 4px solid #EF4444;
+        }
+        .action-pending {
+            border-left: 4px solid #F59E0B;
+        }
+        .test-running {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">AI Web Testing Tool</h1>
+            <p class="text-gray-600">Enter a test case in natural language and let AI handle the rest</p>
+        </header>
+        
+        <!-- Test Case Input -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="mb-4">
+                <label for="testCase" class="block text-sm font-medium text-gray-700 mb-2">Test Case</label>
+                <div class="mt-1 flex rounded-md shadow-sm">
+                    <textarea 
+                        id="testCase" 
+                        rows="3" 
+                        class="focus:ring-indigo-500 focus:border-indigo-500 flex-1 block w-full rounded-md sm:text-sm border-gray-300" 
+                        placeholder="Example: Test login to admin dashboard with valid credentials"></textarea>
+                </div>
+                <p class="mt-2 text-sm text-gray-500">
+                    Describe the test case in natural language
+                </p>
+            </div>
+            
+            <div class="flex flex-wrap justify-between items-center gap-2">
+                <div class="space-x-2">
+                    <button 
+                        onclick="runQuickTest('Test login to admin dashboard with valid credentials')" 
+                        class="inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                        <i class="fas fa-sign-in-alt mr-1"></i> Test Login
+                    </button>
+                    <button 
+                        onclick="runQuickTest('Check dashboard widgets and navigation')" 
+                        class="inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                        <i class="fas fa-tachometer-alt mr-1"></i> Check Dashboard
+                    </button>
+                    <button 
+                        onclick="runQuickTest('Test user registration flow with test data')" 
+                        class="inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                        <i class="fas fa-user-plus mr-1"></i> Test Registration
+                    </button>
+                </div>
+                <button 
+                    id="runTestBtn"
+                    onclick="runTest()" 
+                    class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                    <i class="fas fa-play mr-2"></i> Run Test
+                </button>
+            </div>
+        </div>
+        
+        <!-- Test Results -->
+        <div id="testResults" class="hidden bg-white rounded-lg shadow-md p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold text-gray-800">Test Execution</h2>
+                <div id="testStatusBadge" class="px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                    Pending
+                </div>
+            </div>
+            
+            <div id="testInfo" class="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-gray-600">
+                <div class="p-3 bg-gray-50 rounded">
+                    <div class="font-medium">Test Case</div>
+                    <div id="testCaseTitle" class="truncate">-</div>
+                </div>
+                <div class="p-3 bg-gray-50 rounded">
+                    <div class="font-medium">Status</div>
+                    <div id="testStatus" class="font-medium">-</div>
+                </div>
+                <div class="p-3 bg-gray-50 rounded">
+                    <div class="font-medium">Duration</div>
+                    <div id="testDuration">-</div>
+                </div>
+            </div>
+            
+            <div class="border-t border-gray-200 pt-4">
+                <h3 class="text-lg font-medium text-gray-900 mb-3">Test Steps</h3>
+                <div id="actionsList" class="space-y-3"></div>
+            </div>
+            
+            <div id="errorContainer" class="hidden mt-6 p-4 bg-red-50 border-l-4 border-red-400 rounded">
+                <div class="flex">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-exclamation-circle text-red-400"></i>
+                    </div>
+                    <div class="ml-3">
+                        <p id="errorMessage" class="text-sm text-red-700"></p>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="screenshotsContainer" class="mt-6 hidden">
+                <h3 class="text-lg font-medium text-gray-900 mb-3">Screenshots</h3>
+                <div id="screenshotsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Screenshots will be added here -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let testId = null;
+        let checkInterval = null;
+        
+        function runQuickTest(testCase) {
+            document.getElementById('testCase').value = testCase;
+            runTest();
+        }
+        
+        function formatDuration(seconds) {
+            if (!seconds) return '0s';
+            return `${Math.round(seconds * 100) / 100}s`;
+        }
+        
+        function updateTestUI(test) {
+            // Update test info
+            document.getElementById('testCaseTitle').textContent = test.test_case || '-';
+            
+            // Update status badge
+            const statusBadge = document.getElementById('testStatusBadge');
+            statusBadge.className = 'px-3 py-1 rounded-full text-xs font-medium ';
+            
+            if (test.status === 'running') {
+                statusBadge.classList.add('bg-blue-100', 'text-blue-800', 'test-running');
+                statusBadge.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Running';
+            } else if (test.status === 'completed') {
+                statusBadge.classList.add('bg-green-100', 'text-green-800');
+                statusBadge.innerHTML = '<i class="fas fa-check-circle mr-1"></i> Completed';
+            } else if (test.status === 'error') {
+                statusBadge.classList.add('bg-red-100', 'text-red-800');
+                statusBadge.innerHTML = '<i class="fas fa-times-circle mr-1"></i> Failed';
+            }
+            
+            // Update status text
+            let statusText = test.status.charAt(0).toUpperCase() + test.status.slice(1);
+            if (test.status === 'completed' && test.result?.summary) {
+                const s = test.result.summary;
+                statusText = `Passed ${s.passed}/${s.total} (${Math.round(s.success_rate * 100)}%)`;
+                
+                // Update duration
+                document.getElementById('testDuration').textContent = formatDuration(s.duration);
+            }
+            document.getElementById('testStatus').textContent = statusText;
+            
+            // Update actions list
+            const actionsList = document.getElementById('actionsList');
+            actionsList.innerHTML = '';
+            
+            if (test.result?.actions?.length > 0) {
+                test.result.actions.forEach((action, index) => {
+                    const actionEl = document.createElement('div');
+                    actionEl.className = `p-3 rounded-md shadow-sm ${action.status === 'success' ? 'bg-green-50 action-success' : 
+                        action.status === 'failed' ? 'bg-red-50 action-failed' : 'bg-yellow-50 action-pending'}`;
+                    
+                    const statusIcon = action.status === 'success' ? 'check-circle text-green-500' : 
+                                    action.status === 'failed' ? 'times-circle text-red-500' : 'clock text-yellow-500';
+                    
+                    actionEl.innerHTML = `
+                        <div class="flex items-start">
+                            <div class="flex-shrink-0 mt-0.5">
+                                <i class="fas ${statusIcon}"></i>
+                            </div>
+                            <div class="ml-3 flex-1">
+                                <div class="flex justify-between">
+                                    <p class="text-sm font-medium text-gray-900">
+                                        ${action.description || action.type}
+                                    </p>
+                                    <span class="text-xs text-gray-500">${formatDuration(action.duration)}</span>
+                                </div>
+                                ${action.error ? `<p class="mt-1 text-sm text-red-600">${action.error}</p>` : ''}
+                                ${action.selector ? `<p class="mt-1 text-xs text-gray-500 break-all">Selector: <code class="bg-gray-100 px-1 rounded">${action.selector}</code></p>` : ''}
+                            </div>
+                        </div>
+                    `;
+                    actionsList.appendChild(actionEl);
+                });
+            }
+            
+            // Show error if any
+            const errorContainer = document.getElementById('errorContainer');
+            if (test.error) {
+                document.getElementById('errorMessage').textContent = test.error;
+                errorContainer.classList.remove('hidden');
+            } else {
+                errorContainer.classList.add('hidden');
+            }
+            
+            // Show screenshots if any
+            const screenshotsContainer = document.getElementById('screenshotsContainer');
+            const screenshotsGrid = document.getElementById('screenshotsGrid');
+            screenshotsGrid.innerHTML = '';
+            
+            if (test.result?.actions) {
+                const screenshots = test.result.actions
+                    .filter(a => a.screenshot)
+                    .map((a, i) => ({
+                        url: `/api/tests/${test.id}/screenshot/${a.screenshot}`,
+                        step: i + 1,
+                        description: a.description
+                    }));
+                
+                if (screenshots.length > 0) {
+                    screenshots.forEach(screenshot => {
+                        const imgEl = document.createElement('div');
+                        imgEl.className = 'border rounded overflow-hidden';
+                        imgEl.innerHTML = `
+                            <img src="${screenshot.url}" alt="Step ${screenshot.step}" class="w-full h-auto border-b">
+                            <div class="p-2 text-xs text-gray-600">
+                                <div class="font-medium">Step ${screenshot.step}</div>
+                                <div class="truncate">${screenshot.description || 'Screenshot'}</div>
+                            </div>
+                        `;
+                        screenshotsGrid.appendChild(imgEl);
+                    });
+                    screenshotsContainer.classList.remove('hidden');
+                } else {
+                    screenshotsContainer.classList.add('hidden');
+                }
+            } else {
+                screenshotsContainer.classList.add('hidden');
+            }
+        }
+        
+        async function runTest() {
+            const testCase = document.getElementById('testCase').value.trim();
+            if (!testCase) {
+                showError('Please enter a test case');
+                return;
+            }
+            
+            const testResults = document.getElementById('testResults');
+            const runButton = document.getElementById('runTestBtn');
+            
+            // Reset UI
+            testResults.classList.remove('hidden');
+            runButton.disabled = true;
+            runButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Running...';
+            
+            // Clear any existing interval
+            if (checkInterval) {
+                clearInterval(checkInterval);
+                checkInterval = null;
+            }
+            
+            try {
+                // Start the test
+                const response = await fetch('/api/tests/run', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        test_case: testCase,
+                        options: {
+                            headless: false,
+                            slowMo: 100
+                        }
+                    })
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to start test');
+                }
+                
+                const data = await response.json();
+                testId = data.test_id;
+                
+                // Start polling for updates
+                checkInterval = setInterval(fetchTestStatus, 1000);
+                
+                // Initial fetch
+                await fetchTestStatus();
+                
+            } catch (error) {
+                console.error('Test failed:', error);
+                showError(error.message);
+                runButton.disabled = false;
+                runButton.innerHTML = '<i class="fas fa-redo mr-2"></i> Run Again';
+            }
+        }
+        
+        async function fetchTestStatus() {
+            if (!testId) return;
+            
+            try {
+                const response = await fetch(`/api/tests/${testId}`);
+                if (!response.ok) throw new Error('Failed to fetch test status');
+                
+                const test = await response.json();
+                updateTestUI(test);
+                
+                // Stop polling if test is completed or failed
+                if (['completed', 'error'].includes(test.status)) {
+                    clearInterval(checkInterval);
+                    checkInterval = null;
+                    document.getElementById('runTestBtn').disabled = false;
+                    document.getElementById('runTestBtn').innerHTML = '<i class="fas fa-redo mr-2"></i> Run Again';
+                }
+                
+            } catch (error) {
+                console.error('Error checking test status:', error);
+                showError('Failed to check test status');
+                clearInterval(checkInterval);
+                checkInterval = null;
+            }
+        }
+        
+        function showError(message) {
+            const errorContainer = document.getElementById('errorContainer');
+            const errorMessage = document.getElementById('errorMessage');
+            errorMessage.textContent = message;
+            errorContainer.classList.remove('hidden');
+        }
+        
+        // Initialize the page
+        document.addEventListener('DOMContentLoaded', () => {
+            // Any initialization code can go here
+        });
+    </script>
+</body>
+</html>
